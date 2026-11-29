@@ -176,7 +176,15 @@
     const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
     const MAX = S.musicVolume ?? .3, FADE = 2600;
     const deck = [new Audio(), new Audio()];
-    deck.forEach(a => { a.preload = 'auto'; a.volume = 0; });
+    deck.forEach(a => {
+      a.preload = 'auto'; a.volume = 0;
+      // по окончании — снова с нужной секунды (а не с долгого вступления)
+      a.addEventListener('ended', () => {
+        if (a._ch === undefined) return;
+        a.currentTime = a._start || 0;
+        const p = a.play(); p && p.catch(() => {});
+      });
+    });
     let on = false, active = -1, chapter = 0;
     const btn = $('#soundBtn'), now = $('#now');
 
@@ -207,7 +215,15 @@
       }
       const next = deck[active < 0 ? 0 : 1 - active];
       active = deck.indexOf(next);
-      next._ch = i; next.loop = true; next.src = C[i].song.src; next.volume = 0;
+      next._ch = i; next.loop = false; next._start = C[i].song.start || 0;
+      next.src = C[i].song.src; next.volume = 0;
+      if (next._start > 0) {                            // пропустить вступление (пробуем на нескольких этапах загрузки)
+        const seek = () => {
+          if (next._ch !== i) return;
+          if (Math.abs(next.currentTime - next._start) > 1) { try { next.currentTime = next._start; } catch (e) {} }
+        };
+        ['loadedmetadata', 'canplay', 'playing'].forEach(ev => next.addEventListener(ev, seek, { once: true }));
+      }
       const p = next.play(); p && p.catch(() => {});    // нет файла — тишина, без ошибок
       fade(next, MAX, FADE);
       if (prev) fade(prev, 0, FADE, () => prev.pause());
@@ -216,7 +232,7 @@
       setChapter(i) { play(i); },
       enable(i = chapter) {                             // вызывается из клика — разблокирует звук на телефоне
         on = true;
-        deck.forEach(a => { a.loop = false; a.src = SILENT; const p = a.play(); p && p.catch(() => {}); });
+        deck.forEach(a => { a._ch = undefined; a.loop = false; a.src = SILENT; const p = a.play(); p && p.catch(() => {}); });
         active = -1; play(i);
       },
       disable() {
