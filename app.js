@@ -15,6 +15,8 @@
   };
 
   const fig = (p, o = {}) => {
+    const key = p.src.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+    const alive = (S.livePhotos || []).includes(key) && !reduce;
     const alt = [p.cap, p.text, p.place, p.year].filter(Boolean).join(', ') || 'Фотография из семейного архива';
     const [rw, rh] = String(p.ratio).split('/').map(Number), rn = (rw / (rh || 1)).toFixed(3);
     return `<figure class="fig reveal ${o.cls || ''}" style="--rn:${rn};${o.style || ''}">
@@ -22,6 +24,7 @@
         <div class="ph ${p.kb ? 'kb' : ''}" style="--r:${p.ratio}">
           <div class="ph-empty">${CAM}<b>Здесь будет фото</b><small>${p.src}</small></div>
           <img data-src="${p.src}" alt="${alt.replace(/"/g, '&quot;')}" style="object-position:${p.pos}" decoding="async">
+          ${alive ? `<video class="alive" src="videos/${key}.mp4" muted loop playsinline preload="metadata" aria-hidden="true"></video>` : ''}
         </div>${cap(p)}
       </div></figure>`;
   };
@@ -86,6 +89,17 @@
   if (S.coverPhoto) { const im = $('#coverBg'); im.src = S.coverPhoto; im.hidden = false; }
   $('#story').innerHTML = C.map(chapterHTML).join('');
 
+  /* ---------------- ожившие фото: видео поверх обычного фото ---------------- */
+  const aliveIO = new IntersectionObserver(es => es.forEach(e => {
+    const v = e.target;
+    if (e.isIntersecting) { const p = v.play(); p && p.catch(() => {}); } else v.pause();
+  }), { threshold: .45 });
+  $$('video.alive').forEach(v => {
+    v.addEventListener('playing', () => v.classList.add('on'), { once: true });
+    v.addEventListener('error', () => v.remove());      // файла нет — остаётся обычное фото
+    aliveIO.observe(v);
+  });
+
   /* ---------------- ленивая подгрузка: только ближайшие фото ---------------- */
   const lazy = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
@@ -134,7 +148,7 @@
 
     // Ken Burns — только на самых сильных кадрах (kb:true)
     $$('.kb').forEach(box => {
-      gsap.fromTo($$('img,.ph-empty', box), { scale: 1.02, yPercent: 2 }, { scale: 1.11, yPercent: -2, ease: 'none',
+      gsap.fromTo($$('img,.ph-empty,video', box), { scale: 1.02, yPercent: 2 }, { scale: 1.11, yPercent: -2, ease: 'none',
         scrollTrigger: { trigger: box, start: 'top bottom', end: 'bottom top', scrub: 1.2 } });
     });
 
